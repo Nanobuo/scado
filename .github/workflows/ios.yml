@@ -1,0 +1,58 @@
+name: Build iOS
+
+on:
+  push:
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios.yml"
+  pull_request:
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Installa XcodeGen
+        run: brew install xcodegen
+
+      - name: Configurazione Firebase
+        env:
+          GOOGLE_SERVICE_INFO_PLIST: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST }}
+        run: |
+          if [ -n "$GOOGLE_SERVICE_INFO_PLIST" ]; then
+            echo "$GOOGLE_SERVICE_INFO_PLIST" > Scado/GoogleService-Info.plist
+            echo "Uso il GoogleService-Info.plist dal secret."
+          else
+            cp GoogleService-Info.plist.example Scado/GoogleService-Info.plist
+            echo "::warning::Secret GOOGLE_SERVICE_INFO_PLIST assente: l'app compila ma non si collegherà a Firebase."
+          fi
+
+      - name: Genera il progetto Xcode
+        run: xcodegen generate
+
+      - uses: actions/cache@v4
+        with:
+          path: ios/.spm
+          key: spm-${{ runner.os }}-${{ hashFiles('ios/project.yml') }}
+
+      - name: Compila per il simulatore
+        run: |
+          xcodebuild build \
+            -project Scado.xcodeproj \
+            -scheme Scado \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -clonedSourcePackagesDirPath .spm \
+            -skipPackagePluginValidation \
+            -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO \
+            -quiet
