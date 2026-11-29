@@ -114,3 +114,46 @@ regole di sicurezza e ogni frigo resta visibile solo ai suoi membri.
 
 Se in futuro altre famiglie useranno l'app, ognuna creerà il proprio frigo con
 il proprio codice: i contenuti restano separati.
+
+## 🍎 App iOS
+
+Nella cartella [`ios/`](ios) c'è la versione nativa per iPhone (SwiftUI, iOS 17
+o successivo). Usa **lo stesso progetto Firebase e lo stesso frigo**: un
+telefono Android e un iPhone vedono gli stessi prodotti.
+
+Funzioni come su Android: spesa un prodotto alla volta con il calendario nativo
+di iOS, quantità, più promemoria per prodotto, frigo condiviso con codice
+invito, frigo vuoto animato, nomi modificabili, tema chiaro/scuro e l'azione
+rapida «Ho fatto la spesa» tenendo premuta l'icona.
+
+Differenze dovute a iOS:
+- **niente aggiornamento automatico dall'app**: iOS non permette di installare
+  app scaricate da internet, gli aggiornamenti passano da Xcode o TestFlight;
+- le notifiche sono programmate sul telefono (al massimo le 60 più vicine).
+  Se l'altro membro toglie un prodotto mentre l'app è chiusa, iOS può mostrare
+  comunque l'avviso finché l'app non si riapre o non si sincronizza in background.
+
+### Configurazione
+
+1. Nel progetto Firebase → *Aggiungi app* → **iOS**, con bundle ID
+   `it.scado.app` (se lo cambi, cambialo anche in `ios/project.yml`).
+2. Scarica `GoogleService-Info.plist` e copialo in `ios/Scado/` (è in
+   `.gitignore`). Per la build su GitHub, salva il suo contenuto nel secret
+   `GOOGLE_SERVICE_INFO_PLIST`.
+
+### Provarla su un iPhone
+
+Serve un Mac con Xcode 16:
+
+```bash
+brew install xcodegen
+```
+
+```bash
+cd ios && xcodegen generate && open Scado.xcodeproj
+```
+
+In Xcode: *Signing & Capabilities* → scegli il tuo Apple ID come *Team*,
+collega l'iPhone e premi ▶︎. Con un Apple ID gratuito l'app funziona per 7
+giorni, poi va reinstallata da Xcode; con l'Apple Developer Program (99 €/anno)
+si può distribuire con TestFlight.
