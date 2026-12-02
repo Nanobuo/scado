@@ -40,17 +40,27 @@ class ProductRepository(private val db: FirebaseFirestore) {
         quantity: Int,
         uid: String,
         userName: String,
+        barcode: String? = null,
+        openedEpochDay: Long? = null,
     ) {
-        col(hid).document().set(
-            mapOf(
-                "name" to name,
-                "expiryEpochDay" to expiryEpochDay,
-                "reminderDays" to reminderDays.distinct().sorted(),
-                "quantity" to quantity,
-                "addedBy" to uid,
-                "addedByName" to userName,
-                "createdAt" to FieldValue.serverTimestamp(),
-            )
+        val data = mutableMapOf<String, Any>(
+            "name" to name,
+            "expiryEpochDay" to expiryEpochDay,
+            "reminderDays" to reminderDays.distinct().sorted(),
+            "quantity" to quantity,
+            "addedBy" to uid,
+            "addedByName" to userName,
+            "createdAt" to FieldValue.serverTimestamp(),
+        )
+        if (barcode != null) data["barcode"] = barcode
+        if (openedEpochDay != null) data["openedEpochDay"] = openedEpochDay
+        col(hid).document().set(data)
+    }
+
+    /** Segna il prodotto come aperto: la nuova scadenza è quella "da aperto". */
+    fun markOpened(hid: String, id: String, openedEpochDay: Long, newExpiryEpochDay: Long) {
+        col(hid).document(id).update(
+            mapOf("openedEpochDay" to openedEpochDay, "expiryEpochDay" to newExpiryEpochDay)
         )
     }
 
@@ -81,17 +91,18 @@ class ProductRepository(private val db: FirebaseFirestore) {
     }
 
     fun restore(hid: String, p: Product) {
-        col(hid).document(p.id).set(
-            mapOf(
-                "name" to p.name,
-                "expiryEpochDay" to p.expiryEpochDay,
-                "reminderDays" to p.reminderDays,
-                "quantity" to p.quantity,
-                "addedBy" to p.addedBy,
-                "addedByName" to p.addedByName,
-                "createdAt" to FieldValue.serverTimestamp(),
-            )
+        val data = mutableMapOf<String, Any?>(
+            "name" to p.name,
+            "expiryEpochDay" to p.expiryEpochDay,
+            "reminderDays" to p.reminderDays,
+            "quantity" to p.quantity,
+            "addedBy" to p.addedBy,
+            "addedByName" to p.addedByName,
+            "createdAt" to FieldValue.serverTimestamp(),
         )
+        if (p.barcode != null) data["barcode"] = p.barcode
+        if (p.openedEpochDay != null) data["openedEpochDay"] = p.openedEpochDay
+        col(hid).document(p.id).set(data)
     }
 }
 
@@ -103,5 +114,9 @@ private fun DocumentSnapshot.toProduct(): Product? {
         ?: emptyList()
     // I prodotti salvati prima che esistesse la quantità valgono 1.
     val quantity = getLong("quantity")?.toInt()?.coerceIn(1, MAX_QUANTITY) ?: 1
-    return Product(id, name, expiry, reminders, getString("addedBy"), getString("addedByName"), quantity)
+    return Product(
+        id, name, expiry, reminders, getString("addedBy"), getString("addedByName"), quantity,
+        openedEpochDay = getLong("openedEpochDay"),
+        barcode = getString("barcode"),
+    )
 }

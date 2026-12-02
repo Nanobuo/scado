@@ -40,6 +40,15 @@ object Dates {
         }
     }
 
+    /** "2 giorni", "1 settimana", "1 mese"... */
+    fun relativeDays(days: Int): String = when {
+        days == 1 -> "1 giorno"
+        days == 7 -> "1 settimana"
+        days == 14 -> "2 settimane"
+        days == 30 -> "1 mese"
+        else -> "$days giorni"
+    }
+
     fun reminderLabel(days: Int): String = when (days) {
         0 -> "Il giorno stesso"
         1 -> "1 giorno prima"

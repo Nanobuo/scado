@@ -29,6 +29,11 @@
                 android:resource="@xml/shortcuts" />
         </activity>
 
+        <!-- Scarica subito i modelli per codice a barre e testo -->
+        <meta-data
+            android:name="com.google.mlkit.vision.DEPENDENCIES"
+            android:value="barcode_ui,ocr" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.updates"

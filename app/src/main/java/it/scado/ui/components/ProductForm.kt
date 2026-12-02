@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -16,9 +17,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -50,6 +56,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import it.scado.data.CatalogItem
 import it.scado.data.MAX_QUANTITY
 import it.scado.util.Dates
 import it.scado.util.Emoji
@@ -59,6 +66,7 @@ import java.time.LocalDate
 val SuggestedReminders = listOf(0, 1, 2, 3, 7)
 
 /** I due campi richiesti (nome + scadenza) più la scelta dei promemoria. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProductForm(
     name: String,
@@ -73,6 +81,11 @@ fun ProductForm(
     onShowDatePickerChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     nameFocus: FocusRequester = remember { FocusRequester() },
+    suggestions: List<CatalogItem> = emptyList(),
+    onSuggestionPicked: (CatalogItem) -> Unit = {},
+    onScanBarcode: (() -> Unit)? = null,
+    onScanDate: (() -> Unit)? = null,
+    scanning: Boolean = false,
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
     Column(modifier, verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -82,6 +95,19 @@ fun ProductForm(
             label = { Text("Prodotto") },
             placeholder = { Text("es. Latte, uova, mozzarella…") },
             leadingIcon = { Text(Emoji.forName(name), fontSize = 22.sp) },
+            trailingIcon = when {
+                scanning -> {
+                    { CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) }
+                }
+                onScanBarcode != null -> {
+                    {
+                        IconButton(onClick = onScanBarcode) {
+                            Icon(Icons.Default.QrCodeScanner, contentDescription = "Scansiona il codice a barre")
+                        }
+                    }
+                }
+                else -> null
+            },
             singleLine = true,
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.Sentences,
@@ -93,8 +119,22 @@ fun ProductForm(
             }),
             modifier = Modifier.fillMaxWidth().focusRequester(nameFocus),
         )
+        if (suggestions.isNotEmpty()) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp),
+                modifier = Modifier.padding(top = 0.dp),
+            ) {
+                suggestions.forEach { item ->
+                    SuggestionChip(
+                        onClick = { onSuggestionPicked(item) },
+                        label = { Text("${Emoji.forName(item.name)} ${item.name}") },
+                    )
+                }
+            }
+        }
         QuantityStepper(quantity, onQuantityChange)
-        ExpiryDateField(date, onDateChange, showDatePicker, onShowDatePickerChange)
+        ExpiryDateField(date, onDateChange, showDatePicker, onShowDatePickerChange, onScanDate)
         Text("Avvisami", style = MaterialTheme.typography.titleSmall)
         ReminderPicker(reminders, onRemindersChange)
     }
@@ -134,6 +174,7 @@ fun ExpiryDateField(
     onDateChange: (LocalDate) -> Unit,
     showPicker: Boolean,
     onShowPickerChange: (Boolean) -> Unit,
+    onScanDate: (() -> Unit)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val openPicker by rememberUpdatedState { onShowPickerChange(true) }
@@ -168,6 +209,15 @@ fun ExpiryDateField(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
+            if (onScanDate != null) {
+                AssistChip(
+                    onClick = onScanDate,
+                    label = { Text("Leggi dalla foto") },
+                    leadingIcon = {
+                        Icon(Icons.Default.PhotoCamera, null, Modifier.size(FilterChipDefaults.IconSize))
+                    },
+                )
+            }
             quick.forEach { (label, target) ->
                 FilterChip(
                     selected = date == target,

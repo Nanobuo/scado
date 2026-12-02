@@ -25,11 +25,31 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ListAlt
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Restaurant
+import androidx.compose.material.icons.filled.RestaurantMenu
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.TextButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -73,6 +93,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import it.scado.data.Outcome
 import it.scado.data.Product
 import it.scado.ui.FridgeViewModel
 import it.scado.ui.components.ProductForm
@@ -102,8 +123,16 @@ private fun sections(products: List<Product>): List<Section> {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(vm: FridgeViewModel, onShopping: () -> Unit, onSettings: () -> Unit) {
+fun HomeScreen(
+    vm: FridgeViewModel,
+    onShopping: () -> Unit,
+    onSettings: () -> Unit,
+    onShoppingList: () -> Unit,
+    onRecipes: () -> Unit,
+    onStats: () -> Unit,
+) {
     val products by vm.products.collectAsStateWithLifecycle()
+    val shoppingList by vm.shopping.collectAsStateWithLifecycle()
     val household by vm.household.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -123,23 +152,22 @@ fun HomeScreen(vm: FridgeViewModel, onShopping: () -> Unit, onSettings: () -> Un
         }
     }
 
-    /** Scorrendo si consuma una confezione; l'ultima toglie il prodotto. Ritorna true se sparisce. */
-    fun useOne(p: Product): Boolean {
-        if (p.quantity <= 1) {
-            removeWithUndo(p)
-            return true
-        }
+    /** Mangiato o buttato: si consuma una confezione. Ritorna true se il prodotto sparisce. */
+    fun consume(p: Product, outcome: Outcome): Boolean {
+        val undo = vm.consume(p, outcome)
         val left = p.quantity - 1
-        vm.setQuantity(p, left)
+        val verb = if (outcome == Outcome.EATEN) "mangiato" else "buttato"
+        val message = when {
+            left > 0 -> "${p.name} $verb, ne restano $left"
+            outcome == Outcome.EATEN -> "${Emoji.forName(p.name)} ${p.name} finito. Buon appetito!"
+            else -> "${p.name} buttato"
+        }
         scope.launch {
             snackbar.currentSnackbarData?.dismiss()
-            val r = snackbar.showSnackbar(
-                "${p.name}: una in meno, ne restano $left",
-                actionLabel = "Annulla", duration = SnackbarDuration.Short,
-            )
-            if (r == SnackbarResult.ActionPerformed) vm.setQuantity(p, p.quantity)
+            val r = snackbar.showSnackbar(message, actionLabel = "Annulla", duration = SnackbarDuration.Short)
+            if (r == SnackbarResult.ActionPerformed) undo()
         }
-        return false
+        return left <= 0
     }
 
     Scaffold(
@@ -163,6 +191,14 @@ fun HomeScreen(vm: FridgeViewModel, onShopping: () -> Unit, onSettings: () -> Un
                     }
                 },
                 actions = {
+                    IconButton(onClick = onRecipes) { Icon(Icons.Default.RestaurantMenu, "Cosa cucino?") }
+                    IconButton(onClick = onShoppingList) {
+                        val count = shoppingList?.size ?: 0
+                        BadgedBox(badge = { if (count > 0) Badge { Text("$count") } }) {
+                            Icon(Icons.AutoMirrored.Filled.ListAlt, "Lista della spesa")
+                        }
+                    }
+                    IconButton(onClick = onStats) { Icon(Icons.Default.BarChart, "Statistiche") }
                     IconButton(onClick = onSettings) { Icon(Icons.Default.Settings, "Impostazioni") }
                 },
                 scrollBehavior = scrollBehavior,
@@ -204,7 +240,7 @@ fun HomeScreen(vm: FridgeViewModel, onShopping: () -> Unit, onSettings: () -> Un
                         SwipeableProduct(
                             product = p,
                             onClick = { editingId = p.id },
-                            onSwipe = { useOne(p) },
+                            onSwipe = { outcome -> consume(p, outcome) },
                             modifier = Modifier.animateItem(),
                         )
                     }
@@ -218,10 +254,23 @@ fun HomeScreen(vm: FridgeViewModel, onShopping: () -> Unit, onSettings: () -> Un
         EditProductSheet(
             product = editing,
             defaultReminders = vm.settings.collectAsStateWithLifecycle().value.defaultReminderDays,
+            openedDaysHint = vm.openedDaysFor(editing),
             onDismiss = { editingId = null },
             onSave = { name, date, reminders, quantity ->
                 vm.updateProduct(editing, name, date, reminders, quantity)
                 editingId = null
+            },
+            onConsume = { outcome ->
+                editingId = null
+                consume(editing, outcome)
+            },
+            onOpened = { days ->
+                editingId = null
+                vm.markOpened(editing, days)
+                scope.launch {
+                    snackbar.currentSnackbarData?.dismiss()
+                    snackbar.showSnackbar("${editing.name} aperto: consumalo entro ${Dates.relativeDays(days)}")
+                }
             },
             onRemove = {
                 editingId = null
@@ -269,33 +318,40 @@ private fun EmptyFridge(modifier: Modifier, onShopping: () -> Unit) {
 private fun SwipeableProduct(
     product: Product,
     onClick: () -> Unit,
-    onSwipe: () -> Boolean,
+    onSwipe: (Outcome) -> Boolean,
     modifier: Modifier = Modifier,
 ) {
     val swipe by rememberUpdatedState(onSwipe)
     val state = rememberSwipeToDismissBoxState(
+        // Verso destra = mangiato, verso sinistra = buttato.
         // Se il prodotto resta (quantità scalata) la scheda torna al suo posto.
-        confirmValueChange = { it != SwipeToDismissBoxValue.Settled && swipe() }
+        confirmValueChange = {
+            when (it) {
+                SwipeToDismissBoxValue.StartToEnd -> swipe(Outcome.EATEN)
+                SwipeToDismissBoxValue.EndToStart -> swipe(Outcome.WASTED)
+                SwipeToDismissBoxValue.Settled -> false
+            }
+        }
     )
     SwipeToDismissBox(
         state = state,
         modifier = modifier,
         backgroundContent = {
-            val alignment =
-                if (state.dismissDirection == SwipeToDismissBoxValue.StartToEnd) Alignment.CenterStart
-                else Alignment.CenterEnd
+            val eaten = state.dismissDirection == SwipeToDismissBoxValue.StartToEnd
+            val bg = if (eaten) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.errorContainer
+            val fg = if (eaten) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onErrorContainer
             Box(
                 Modifier
                     .fillMaxSize()
                     .clip(MaterialTheme.shapes.medium)
-                    .background(MaterialTheme.colorScheme.errorContainer)
+                    .background(bg)
                     .padding(horizontal = 24.dp),
-                contentAlignment = alignment,
+                contentAlignment = if (eaten) Alignment.CenterStart else Alignment.CenterEnd,
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.onErrorContainer)
+                    Icon(if (eaten) Icons.Default.Restaurant else Icons.Default.Delete, null, tint = fg)
                     Spacer(Modifier.width(8.dp))
-                    Text("Finito", color = MaterialTheme.colorScheme.onErrorContainer)
+                    Text(if (eaten) "Mangiato" else "Buttato", color = fg)
                 }
             }
         },
@@ -335,6 +391,18 @@ private fun ProductCard(p: Product, onClick: () -> Unit) {
                         )
                     }
                 }
+                if (p.isOpened) {
+                    Text(
+                        "aperto",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                        modifier = Modifier
+                            .padding(vertical = 2.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.tertiaryContainer)
+                            .padding(horizontal = 8.dp, vertical = 1.dp),
+                    )
+                }
                 Text(
                     Dates.format(p.expiryEpochDay) + (p.addedByName?.let { " · $it" } ?: ""),
                     style = MaterialTheme.typography.bodySmall,
@@ -362,10 +430,14 @@ private fun ProductCard(p: Product, onClick: () -> Unit) {
 private fun EditProductSheet(
     product: Product,
     defaultReminders: Set<Int>,
+    openedDaysHint: Int?,
     onDismiss: () -> Unit,
     onSave: (String, LocalDate, Set<Int>, Int) -> Unit,
+    onConsume: (Outcome) -> Unit,
+    onOpened: (Int) -> Unit,
     onRemove: () -> Unit,
 ) {
+    var askOpened by rememberSaveable { mutableStateOf(false) }
     var name by rememberSaveable(product.id) { mutableStateOf(product.name) }
     var epochDay by rememberSaveable(product.id) { mutableStateOf(product.expiryEpochDay) }
     var reminders by rememberSaveable(product.id) { mutableStateOf(product.reminderDays.toList()) }
@@ -399,18 +471,87 @@ private fun EditProductSheet(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            Button(
+                onClick = { onSave(name.trim(), LocalDate.ofEpochDay(epochDay), reminders.toSet(), quantity) },
+                enabled = name.isNotBlank(),
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Salva") }
+            val one = if (product.quantity > 1) " (1)" else ""
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                FilledTonalButton(
+                    onClick = { onConsume(Outcome.EATEN) },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(Icons.Default.Restaurant, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Mangiato$one")
+                }
                 OutlinedButton(
-                    onClick = onRemove,
+                    onClick = { onConsume(Outcome.WASTED) },
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                     modifier = Modifier.weight(1f),
-                ) { Text("Finito / buttato") }
-                Button(
-                    onClick = { onSave(name.trim(), LocalDate.ofEpochDay(epochDay), reminders.toSet(), quantity) },
-                    enabled = name.isNotBlank(),
-                    modifier = Modifier.weight(1f),
-                ) { Text("Salva") }
+                ) {
+                    Icon(Icons.Default.Delete, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Buttato$one")
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (!product.isOpened) {
+                    OutlinedButton(onClick = { askOpened = true }, modifier = Modifier.weight(1f)) {
+                        Text("L'ho aperto")
+                    }
+                }
+                TextButton(onClick = onRemove, modifier = Modifier.weight(1f)) {
+                    Text("Elimina", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            if (product.isOpened) {
+                Text(
+                    "Aperto ${Dates.format(product.openedEpochDay ?: 0)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
+    if (askOpened) {
+        OpenedDialog(
+            productName = product.name,
+            hint = openedDaysHint,
+            onDismiss = { askOpened = false },
+            onConfirm = { days ->
+                askOpened = false
+                onOpened(days)
+            },
+        )
+    }
+}
+
+/** Una volta aperto, entro quanti giorni va consumato? */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun OpenedDialog(productName: String, hint: Int?, onDismiss: () -> Unit, onConfirm: (Int) -> Unit) {
+    val options = (listOf(1, 2, 3, 4, 5, 7, 14, 30) + listOfNotNull(hint)).distinct().sorted()
+    var selected by rememberSaveable { mutableStateOf(hint ?: Emoji.openedDaysGuess(productName)) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("L'hai aperto") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Una volta aperto, entro quando va consumato? Sposto la scadenza e le notifiche.")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    options.forEach { d ->
+                        FilterChip(
+                            selected = d == selected,
+                            onClick = { selected = d },
+                            label = { Text(Dates.relativeDays(d)) },
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onConfirm(selected) }) { Text("Conferma") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Annulla") } },
+    )
 }

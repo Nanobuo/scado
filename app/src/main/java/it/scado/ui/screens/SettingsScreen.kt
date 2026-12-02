@@ -1,5 +1,10 @@
 package it.scado.ui.screens
 
+import androidx.compose.material.icons.filled.AddShoppingCart
+import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material3.Switch
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import android.app.TimePickerDialog
 import android.content.Intent
 import android.text.format.DateFormat
@@ -86,6 +91,8 @@ fun SettingsScreen(vm: FridgeViewModel, onBack: () -> Unit, onCheckUpdates: () -
     var confirmLeave by rememberSaveable { mutableStateOf(false) }
     var renamingFridge by rememberSaveable { mutableStateOf(false) }
     var renamingMe by rememberSaveable { mutableStateOf(false) }
+    var editingKey by rememberSaveable { mutableStateOf(false) }
+    val apiKey by vm.apiKey.collectAsStateWithLifecycle()
     val session = vm.session
     val userName by vm.userName.collectAsStateWithLifecycle()
     val dark = LocalDarkTheme.current
@@ -201,6 +208,39 @@ fun SettingsScreen(vm: FridgeViewModel, onBack: () -> Unit, onCheckUpdates: () -
                     ).show()
                 },
             )
+            ListItem(
+                headlineContent = { Text("Riepilogo quotidiano") },
+                supportingContent = { Text("Una notifica al giorno, a quest'ora, con tutto ciò che scade nei prossimi giorni") },
+                leadingContent = { Icon(Icons.Default.NotificationsActive, null) },
+                trailingContent = { Switch(checked = settings.dailySummary, onCheckedChange = vm::setDailySummary) },
+                colors = transparent,
+                modifier = Modifier.clickable { vm.setDailySummary(!settings.dailySummary) },
+            )
+
+            SectionTitle("Lista della spesa")
+            ListItem(
+                headlineContent = { Text("Aggiungi ciò che finisce") },
+                supportingContent = { Text("Quando mangiate o buttate l'ultima confezione, il prodotto va in lista") },
+                leadingContent = { Icon(Icons.Default.AddShoppingCart, null) },
+                trailingContent = { Switch(checked = settings.autoAddToList, onCheckedChange = vm::setAutoAddToList) },
+                colors = transparent,
+                modifier = Modifier.clickable { vm.setAutoAddToList(!settings.autoAddToList) },
+            )
+
+            SectionTitle("Ricette")
+            ListItem(
+                headlineContent = { Text("Chiave API di Claude") },
+                supportingContent = {
+                    Text(
+                        apiKey?.let { "Impostata (…${it.takeLast(4)}) · vale per tutto il frigo" }
+                            ?: "Serve per «Cosa cucino?». Creala su console.anthropic.com"
+                    )
+                },
+                leadingContent = { Icon(Icons.Default.Key, null) },
+                trailingContent = { Icon(Icons.Default.Edit, "Modifica") },
+                colors = transparent,
+                modifier = Modifier.clickable { editingKey = true },
+            )
 
             SectionTitle("Aspetto")
             Row(
@@ -283,6 +323,16 @@ fun SettingsScreen(vm: FridgeViewModel, onBack: () -> Unit, onCheckUpdates: () -
         )
     }
 
+    if (editingKey) {
+        ApiKeyDialog(
+            hasKey = apiKey != null,
+            onDismiss = { editingKey = false },
+            onSave = {
+                vm.setApiKey(it)
+                editingKey = false
+            },
+        )
+    }
     if (confirmLeave) {
         AlertDialog(
             onDismissRequest = { confirmLeave = false },
@@ -335,5 +385,42 @@ private fun RenameDialog(
             TextButton(onClick = { onConfirm(text.trim()) }, enabled = valid) { Text("Salva") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Annulla") } },
+    )
+}
+
+@Composable
+private fun ApiKeyDialog(hasKey: Boolean, onDismiss: () -> Unit, onSave: (String?) -> Unit) {
+    var text by rememberSaveable { mutableStateOf("") }
+    val valid = text.trim().startsWith("sk-ant-") && text.trim().length > 20
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Chiave API di Claude") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    "Incolla una chiave creata su console.anthropic.com (inizia con «sk-ant-»). " +
+                        "Viene salvata nel frigo: la possono usare solo i suoi membri. " +
+                        "Ogni richiesta di ricette costa pochi centesimi sul suo credito.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it.trim() },
+                    label = { Text("Chiave") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(text.trim()) }, enabled = valid) { Text("Salva") }
+        },
+        dismissButton = {
+            Row {
+                if (hasKey) TextButton(onClick = { onSave(null) }) { Text("Rimuovi") }
+                TextButton(onClick = onDismiss) { Text("Annulla") }
+            }
+        },
     )
 }

@@ -18,7 +18,12 @@ service cloud.firestore {
       return d.name is string && d.name.size() > 0 && d.name.size() <= 100
         && d.expiryEpochDay is int
         && d.reminderDays is list && d.reminderDays.size() <= 20
-        && (!('quantity' in d) || (d.quantity is int && d.quantity >= 1 && d.quantity <= 99));
+        && (!('quantity' in d) || (d.quantity is int && d.quantity >= 1 && d.quantity <= 99))
+        && (!('openedEpochDay' in d) || d.openedEpochDay is int)
+        && (!('barcode' in d) || (d.barcode is string && d.barcode.size() <= 32));
+    }
+    function validName(d) {
+      return d.name is string && d.name.size() > 0 && d.name.size() <= 100;
     }
 
     // Profilo personale: lo vede e lo modifica solo il proprietario.
@@ -69,6 +74,33 @@ service cloud.firestore {
       match /products/{pid} {
         allow read, delete: if isMember(hid);
         allow create, update: if isMember(hid) && validProduct(request.resource.data);
+      }
+
+      // Lista della spesa condivisa.
+      match /shopping/{id} {
+        allow read, delete: if isMember(hid);
+        allow create, update: if isMember(hid) && validName(request.resource.data)
+          && request.resource.data.quantity is int
+          && request.resource.data.quantity >= 1 && request.resource.data.quantity <= 99;
+      }
+
+      // Memoria dei prodotti già inseriti (suggerimenti, codici a barre).
+      match /catalog/{key} {
+        allow read, delete: if isMember(hid);
+        allow create, update: if isMember(hid) && validName(request.resource.data);
+      }
+
+      // Mangiato o buttato, per le statistiche. Si cancella solo per "Annulla".
+      match /events/{id} {
+        allow read, delete: if isMember(hid);
+        allow create: if isMember(hid) && validName(request.resource.data)
+          && request.resource.data.outcome in ['eaten', 'wasted']
+          && request.resource.data.epochDay is int;
+      }
+
+      // Chiave API per le ricette: solo i membri del frigo.
+      match /private/{doc} {
+        allow read, write: if isMember(hid);
       }
     }
   }

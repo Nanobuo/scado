@@ -20,7 +20,9 @@ import it.scado.util.Emoji
 object Notifications {
     const val CHANNEL_ID = "scadenze"
     const val UPDATES_CHANNEL_ID = "aggiornamenti"
+    const val SUMMARY_CHANNEL_ID = "riepilogo"
     private const val UPDATE_NOTIFICATION_ID = 1
+    private const val SUMMARY_NOTIFICATION_ID = 2
 
     fun createChannel(context: Context) {
         val channel = NotificationChannel(
@@ -29,8 +31,11 @@ object Notifications {
         val updates = NotificationChannel(
             UPDATES_CHANNEL_ID, "Aggiornamenti", NotificationManager.IMPORTANCE_LOW
         ).apply { description = "Nuove versioni di Scado" }
+        val summary = NotificationChannel(
+            SUMMARY_CHANNEL_ID, "Riepilogo quotidiano", NotificationManager.IMPORTANCE_DEFAULT
+        ).apply { description = "Ogni giorno, cosa sta per scadere" }
         context.getSystemService(NotificationManager::class.java)
-            .createNotificationChannels(listOf(channel, updates))
+            .createNotificationChannels(listOf(channel, updates, summary))
     }
 
     @SuppressLint("MissingPermission")
@@ -73,5 +78,23 @@ object Notifications {
             .setAutoCancel(true)
             .build()
         NotificationManagerCompat.from(context).notify(id, notification)
+    }
+
+    @SuppressLint("MissingPermission")
+    fun showSummary(context: Context, title: String, lines: List<String>, more: Int) {
+        if (!canNotify(context)) return
+        val style = NotificationCompat.InboxStyle().setBigContentTitle(title)
+        lines.forEach { style.addLine(it) }
+        if (more > 0) style.setSummaryText("e altri $more")
+        val notification = NotificationCompat.Builder(context, SUMMARY_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(0xFF1B8A6B.toInt())
+            .setContentTitle(title)
+            .setContentText(lines.joinToString(" · "))
+            .setStyle(style)
+            .setContentIntent(openAppIntent(context))
+            .setAutoCancel(true)
+            .build()
+        NotificationManagerCompat.from(context).notify(SUMMARY_NOTIFICATION_ID, notification)
     }
 }

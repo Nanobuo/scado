@@ -75,4 +75,19 @@ object Emoji {
         }
         return "🍽️"
     }
+
+    private val openedDays = listOf(
+        listOf("mozzarell", "burrata", "ricotta", "stracchino", "panna", "pesce", "salmone", "carne", "macinat", "pollo") to 2,
+        listOf("prosciutt", "mortadell", "bresaola", "affettat", "yogurt", "wurstel", "würstel", "insalata") to 3,
+        listOf("latte", "sugo", "passata", "pelati", "pesto", "hummus") to 4,
+        listOf("succo", "spremut") to 5,
+        listOf("formagg", "parmigian", "grana", "pecorino", "burro", "salame", "speck") to 14,
+        listOf("maionese", "ketchup", "senape", "marmellat", "confettur") to 30,
+    )
+
+    /** Quanti giorni dura di solito una volta aperto (se non lo sappiamo già). */
+    fun openedDaysGuess(name: String): Int {
+        val n = name.lowercase(Locale.ITALIAN)
+        return openedDays.firstOrNull { (keys, _) -> keys.any { n.contains(it) } }?.second ?: 3
+    }
 }

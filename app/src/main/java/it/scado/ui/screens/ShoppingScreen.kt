@@ -43,7 +43,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import it.scado.data.catalogKey
+import it.scado.data.matching
 import it.scado.data.productLabel
+import it.scado.ui.components.rememberScanners
 import it.scado.ui.FridgeViewModel
 import it.scado.ui.components.ProductForm
 import it.scado.util.Emoji
@@ -66,6 +69,18 @@ fun ShoppingScreen(vm: FridgeViewModel, onDone: () -> Unit) {
     var showPicker by rememberSaveable { mutableStateOf(false) }
     var quantity by rememberSaveable { mutableStateOf(1) }
     var added by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var barcode by rememberSaveable { mutableStateOf<String?>(null) }
+    val catalog by vm.catalog.collectAsStateWithLifecycle()
+    val shoppingList by vm.shopping.collectAsStateWithLifecycle()
+    val scanners = rememberScanners(
+        vm,
+        onBarcode = { code, foundName, date ->
+            barcode = code
+            if (foundName != null) name = foundName
+            if (date != null && epochDay == null) epochDay = date.toEpochDay()
+        },
+        onDate = { epochDay = it.toEpochDay() },
+    )
 
     val reminders = customReminders?.toSet() ?: settings.defaultReminderDays
     val canAdd = name.isNotBlank() && epochDay != null
@@ -82,10 +97,11 @@ fun ShoppingScreen(vm: FridgeViewModel, onDone: () -> Unit) {
         val day = epochDay ?: return
         val n = name.trim()
         if (n.isEmpty()) return
-        vm.addProduct(n, LocalDate.ofEpochDay(day), reminders, quantity)
+        vm.addProduct(n, LocalDate.ofEpochDay(day), reminders, quantity, barcode)
         val label = productLabel(n, quantity)
         added = added + label
         name = ""
+        barcode = null
         quantity = 1
         epochDay = null
         customReminders = null
@@ -151,14 +167,46 @@ fun ShoppingScreen(vm: FridgeViewModel, onDone: () -> Unit) {
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
             ) {
                 ProductForm(
-                    name = name, onNameChange = { name = it },
+                    name = name, onNameChange = { name = it; if (it.isBlank()) barcode = null },
                     quantity = quantity, onQuantityChange = { quantity = it },
                     date = epochDay?.let(LocalDate::ofEpochDay), onDateChange = { epochDay = it.toEpochDay() },
                     reminders = reminders, onRemindersChange = { customReminders = it.sorted() },
                     showDatePicker = showPicker, onShowDatePickerChange = { showPicker = it },
                     nameFocus = focus,
                     modifier = Modifier.padding(16.dp),
+                    suggestions = catalog.matching(name),
+                    onSuggestionPicked = { item ->
+                        name = item.name
+                        if (epochDay == null) vm.suggestedDate(item)?.let { epochDay = it.toEpochDay() }
+                    },
+                    onScanBarcode = scanners.scanBarcode,
+                    onScanDate = scanners.scanDate,
+                    scanning = scanners.busy,
                 )
+            }
+            val fromList = shoppingList.orEmpty()
+            if (fromList.isNotEmpty()) {
+                Text(
+                    "Dalla lista della spesa",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    fromList.forEach { item ->
+                        SuggestionChip(
+                            onClick = {
+                                name = item.name
+                                barcode = null
+                                quantity = item.quantity
+                                if (epochDay == null) {
+                                    catalog.firstOrNull { it.key == catalogKey(item.name) }
+                                        ?.let(vm::suggestedDate)?.let { epochDay = it.toEpochDay() }
+                                }
+                            },
+                            label = { Text("${Emoji.forName(item.name)} ${item.label}") },
+                        )
+                    }
+                }
             }
             if (added.isNotEmpty()) {
                 Text(
