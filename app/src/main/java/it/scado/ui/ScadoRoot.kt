@@ -25,7 +25,6 @@ import it.scado.ScadoApp
 import it.scado.ui.screens.AuthScreen
 import it.scado.ui.screens.HomeScreen
 import it.scado.ui.screens.HouseholdSetupScreen
-import it.scado.ui.screens.RecipesScreen
 import it.scado.ui.screens.SettingsScreen
 import it.scado.ui.screens.ShoppingListScreen
 import it.scado.ui.screens.StatsScreen
@@ -82,7 +81,6 @@ private fun FridgeNav(
                 onShopping = { nav.navigate("shopping") { launchSingleTop = true } },
                 onSettings = { nav.navigate("settings") { launchSingleTop = true } },
                 onShoppingList = { nav.navigate("list") { launchSingleTop = true } },
-                onRecipes = { nav.navigate("recipes") { launchSingleTop = true } },
                 onStats = { nav.navigate("stats") { launchSingleTop = true } },
             )
         }
@@ -94,13 +92,7 @@ private fun FridgeNav(
             )
         }
         composable("stats") { StatsScreen(vm, onBack = { nav.popBackStack() }) }
-        composable("recipes") {
-            RecipesScreen(
-                vm,
-                onBack = { nav.popBackStack() },
-                onSettings = { nav.navigate("settings") { launchSingleTop = true } },
-            )
-        }
+
         composable("shopping") { ShoppingScreen(vm, onDone = { nav.popBackStack() }) }
         composable("settings") { SettingsScreen(vm, onBack = { nav.popBackStack() }, onCheckUpdates = onCheckUpdates) }
     }

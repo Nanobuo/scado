@@ -49,20 +49,6 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
-    packaging {
-        resources {
-            // File duplicati nelle librerie Java (Jackson, OkHttp...) dell'SDK di Claude
-            excludes += setOf(
-                "/META-INF/{AL2.0,LGPL2.1}",
-                "/META-INF/LICENSE*",
-                "/META-INF/NOTICE*",
-                "/META-INF/DEPENDENCIES",
-                "/META-INF/INDEX.LIST",
-                "/META-INF/versions/9/OSGI-INF/MANIFEST.MF",
-                "/META-INF/*.kotlin_module",
-            )
-        }
-    }
     buildFeatures {
         compose = true
         buildConfig = true
@@ -95,6 +81,4 @@ dependencies {
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
     // Lettura della data stampata (OCR sul telefono)
     implementation("com.google.android.gms:play-services-mlkit-text-recognition:19.0.1")
-    // Ricette con Claude
-    implementation("com.anthropic:anthropic-java:3.3.0")
 }

@@ -7,7 +7,6 @@ import com.google.firebase.firestore.FirebaseFirestore
 import it.scado.data.AuthRepository
 import it.scado.data.CatalogRepository
 import it.scado.data.EventRepository
-import it.scado.data.RecipeRepository
 import it.scado.data.ShoppingRepository
 import it.scado.data.HouseholdRepository
 import it.scado.data.ProductRepository
@@ -39,5 +38,4 @@ class AppContainer(context: Context) {
     val shoppingRepo = ShoppingRepository(db)
     val catalogRepo = CatalogRepository(db)
     val eventRepo = EventRepository(db)
-    val recipeRepo = RecipeRepository(db)
 }

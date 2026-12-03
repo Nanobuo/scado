@@ -97,11 +97,6 @@ service cloud.firestore {
           && request.resource.data.outcome in ['eaten', 'wasted']
           && request.resource.data.epochDay is int;
       }
-
-      // Chiave API per le ricette: solo i membri del frigo.
-      match /private/{doc} {
-        allow read, write: if isMember(hid);
-      }
     }
   }
 }

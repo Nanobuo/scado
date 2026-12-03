@@ -155,8 +155,8 @@ private fun MonthSummary(events: List<ConsumptionEvent>) {
                 when {
                     saved >= 0.9f -> "Bravissimi, quasi zero sprechi! 🌱"
                     saved >= 0.7f -> "Ottimo lavoro, continuate così."
-                    saved >= 0.5f -> "Si può fare di meglio: prova «Cosa cucino?» con ciò che scade."
-                    else -> "Tanti sprechi questo mese: occhio alle notifiche e alle ricette."
+                    saved >= 0.5f -> "Si può fare di meglio: date un'occhiata a ciò che scade prima di cucinare."
+                    else -> "Tanti sprechi questo mese: prova ad attivare il riepilogo quotidiano."
                 },
                 style = MaterialTheme.typography.bodyMedium,
             )

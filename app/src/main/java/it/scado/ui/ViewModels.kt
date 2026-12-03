@@ -11,8 +11,6 @@ import it.scado.data.Household
 import it.scado.data.MAX_QUANTITY
 import it.scado.data.Outcome
 import it.scado.data.Product
-import it.scado.data.Recipe
-import it.scado.data.RecipeException
 import it.scado.data.ShoppingItem
 import it.scado.data.ThemeMode
 import it.scado.data.catalogKey
@@ -47,13 +45,6 @@ sealed interface SessionState {
         val email: String?,
         val householdId: String,
     ) : SessionState
-}
-
-sealed interface RecipeState {
-    data object Idle : RecipeState
-    data object Loading : RecipeState
-    data class Done(val recipes: List<Recipe>) : RecipeState
-    data class Error(val message: String) : RecipeState
 }
 
 /** Decide quale schermata mostrare: accesso, scelta del frigo, oppure l'app. */
@@ -108,12 +99,6 @@ class FridgeViewModel(
     val events: StateFlow<List<ConsumptionEvent>?> =
         c.eventRepo.since(hid, Dates.today().withDayOfMonth(1).minusMonths(5).toEpochDay())
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-
-    val apiKey: StateFlow<String?> = c.recipeRepo.apiKey(hid)
-        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
-
-    private val _recipes = MutableStateFlow<RecipeState>(RecipeState.Idle)
-    val recipes: StateFlow<RecipeState> = _recipes.asStateFlow()
 
     init {
         // Il riepilogo quotidiano segue l'interruttore e l'orario delle notifiche.
@@ -219,29 +204,6 @@ class FridgeViewModel(
     fun restoreListItem(item: ShoppingItem) = c.shoppingRepo.restore(hid, item)
 
     fun setListQuantity(item: ShoppingItem, quantity: Int) = c.shoppingRepo.setQuantity(hid, item.id, quantity)
-
-    // --- Ricette ---
-
-    fun setApiKey(key: String?) = c.recipeRepo.setApiKey(hid, key)
-
-    fun loadRecipes() {
-        val key = apiKey.value ?: return
-        val all = products.value.orEmpty().sortedBy { it.expiryEpochDay }
-        val expiring = all.filter { Dates.daysLeft(it.expiryEpochDay) in -2..4 }.ifEmpty { all.take(5) }
-        if (expiring.isEmpty()) {
-            _recipes.value = RecipeState.Error("Il frigo è vuoto: aggiungi qualche prodotto prima.")
-            return
-        }
-        val others = (all - expiring.toSet()).filter { Dates.daysLeft(it.expiryEpochDay) >= 0 }.take(20)
-        _recipes.value = RecipeState.Loading
-        viewModelScope.launch {
-            _recipes.value = try {
-                RecipeState.Done(c.recipeRepo.suggest(key, expiring.take(15), others))
-            } catch (e: RecipeException) {
-                RecipeState.Error(e.message ?: "Qualcosa è andato storto")
-            }
-        }
-    }
 
     fun setDailySummary(on: Boolean) {
         viewModelScope.launch { c.settingsRepo.setDailySummary(on) }

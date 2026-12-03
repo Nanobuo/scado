@@ -29,7 +29,6 @@ import androidx.compose.material.icons.automirrored.filled.ListAlt
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Restaurant
-import androidx.compose.material.icons.filled.RestaurantMenu
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -120,7 +119,6 @@ fun HomeScreen(
     onShopping: () -> Unit,
     onSettings: () -> Unit,
     onShoppingList: () -> Unit,
-    onRecipes: () -> Unit,
     onStats: () -> Unit,
 ) {
     val products by vm.products.collectAsStateWithLifecycle()
@@ -183,7 +181,6 @@ fun HomeScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = onRecipes) { Icon(Icons.Default.RestaurantMenu, "Cosa cucino?") }
                     IconButton(onClick = onShoppingList) {
                         val count = shoppingList?.size ?: 0
                         BadgedBox(badge = { if (count > 0) Badge { Text("$count") } }) {

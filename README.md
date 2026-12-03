@@ -37,11 +37,6 @@ condiviso** tra le persone di casa.
   disattivare), ciò che compri sparisce quando lo inserisci nel frigo.
 - **Riepilogo quotidiano** (facoltativo, nelle Impostazioni): una notifica al
   giorno con tutto ciò che scade a breve.
-- **«Cosa cucino?»**: tre ricette con quello che sta per scadere, inventate da
-  Claude. Serve una chiave API di Anthropic (da
-  [console.anthropic.com](https://console.anthropic.com)) da incollare nelle
-  Impostazioni: viene salvata nel frigo, la vedono solo i membri, e ogni
-  richiesta costa pochi centesimi. Non è mai inclusa nell'APK.
 
 ## Come è fatta
 
@@ -52,7 +47,6 @@ condiviso** tra le persone di casa.
 | Database e sincronizzazione | Cloud Firestore (cache offline inclusa) |
 | Notifiche | WorkManager, programmate localmente su ogni telefono |
 | Codice a barre e data | Google code scanner e ML Kit (sul telefono) |
-| Ricette | Claude (SDK Java di Anthropic) |
 
 Struttura dei dati su Firestore:
 
@@ -63,7 +57,6 @@ households/{id}/products/{pid}     i prodotti
 households/{id}/shopping/{id}      la lista della spesa
 households/{id}/catalog/{nome}     prodotti già visti (suggerimenti, codici a barre)
 households/{id}/events/{id}        mangiato / buttato, per le statistiche
-households/{id}/private/ai         chiave API per le ricette (solo membri)
 households/{id}/joins/{uid}        prova che il membro conosceva il codice
 invites/{codice}                   codice invito → frigo
 ```
