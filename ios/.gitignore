@@ -1,0 +1,7 @@
+# Generati da XcodeGen (xcodegen generate)
+Scado.xcodeproj/
+Info.plist
+# Configurazione Firebase personale
+Scado/GoogleService-Info.plist
+.spm/
+build/
