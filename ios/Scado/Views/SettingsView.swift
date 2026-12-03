@@ -70,10 +70,29 @@ struct SettingsView: View {
                 ReminderPicker(selected: $settings.defaultReminderDays)
                     .padding(.vertical, 4)
                 DatePicker("Orario delle notifiche", selection: notifyTime, displayedComponents: .hourAndMinute)
+                Toggle(isOn: $settings.dailySummary) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Riepilogo quotidiano")
+                        Text("Una notifica al giorno, a quest'ora, con ciò che scade nei prossimi giorni")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
             } header: {
                 Text("Promemoria")
             } footer: {
                 Text("Avvisi proposti per ogni nuovo prodotto (puoi sempre cambiarli prodotto per prodotto).")
+            }
+
+            Section("Lista della spesa") {
+                Toggle(isOn: $settings.autoAddToList) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Aggiungi ciò che finisce")
+                        Text("Quando mangiate o buttate l'ultima confezione, il prodotto va in lista")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
             }
 
             Section("Aspetto") {
@@ -121,6 +140,7 @@ struct SettingsView: View {
         .navigationTitle("Impostazioni")
         .onChange(of: settings.notifyHour) { store.reschedule() }
         .onChange(of: settings.notifyMinute) { store.reschedule() }
+        .onChange(of: settings.dailySummary) { store.reschedule() }
         .alert("Rinomina il frigo", isPresented: $renamingFridge) {
             TextField("Nome del frigo", text: $newName)
             Button("Salva") { store.renameFridge(newName) }

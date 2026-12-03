@@ -14,6 +14,9 @@ struct ShoppingView: View {
     @State private var showDatePicker = false
     @State private var added: [String] = []
     @State private var toast: ToastData?
+    @State private var barcode: String?
+    @State private var scanner: ScannerSheet.Mode?
+    @State private var looking = false
     @FocusState private var nameFocused: Bool
 
     private var reminders: Binding<Set<Int>> {
@@ -37,10 +40,36 @@ struct ShoppingView: View {
                     ProductFormFields(
                         name: $name, quantity: $quantity, epochDay: $epochDay,
                         reminders: reminders, showDatePicker: $showDatePicker,
-                        nameFocused: $nameFocused
+                        nameFocused: $nameFocused,
+                        suggestions: store.catalog.matching(name),
+                        onSuggestion: { item in
+                            name = item.name
+                            if epochDay == nil { epochDay = store.suggestedDay(item) }
+                        },
+                        onScanBarcode: { scanner = .barcode },
+                        onScanDate: { scanner = .date },
+                        scanning: looking
                     )
                     .padding(16)
                     .background(Palette.card, in: RoundedRectangle(cornerRadius: 20))
+
+                    if let list = store.shopping, !list.isEmpty {
+                        Text("Dalla lista della spesa")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Palette.primary)
+                        FlowLayout {
+                            ForEach(list) { item in
+                                Chip(title: "\(Emoji.forName(item.name)) \(item.label)") {
+                                    name = item.name
+                                    barcode = nil
+                                    quantity = item.quantity
+                                    if epochDay == nil, let known = store.catalogItem(named: item.name) {
+                                        epochDay = store.suggestedDay(known)
+                                    }
+                                }
+                            }
+                        }
+                    }
 
                     if !added.isEmpty {
                         Text("Già nel frigo (\(added.count))")
@@ -91,6 +120,27 @@ struct ShoppingView: View {
                 ToastView(toast: $toast).padding(.bottom, 90)
             }
             .onAppear { nameFocused = true }
+            .onChange(of: name) { _, new in if new.trimmed.isEmpty { barcode = nil } }
+            .sheet(item: $scanner) { mode in
+                ScannerSheet(
+                    mode: mode,
+                    onBarcode: { code in
+                        looking = true
+                        Task {
+                            let result = await store.lookupBarcode(code)
+                            looking = false
+                            barcode = code
+                            if let n = result.name {
+                                name = n
+                            } else {
+                                toast = ToastData(message: "Prodotto non trovato: scrivi tu il nome, la prossima volta lo ricorderò.")
+                            }
+                            if epochDay == nil, let day = result.day { epochDay = day }
+                        }
+                    },
+                    onDate: { day in epochDay = day }
+                )
+            }
         }
     }
 
@@ -98,14 +148,19 @@ struct ShoppingView: View {
         guard let day = epochDay else { return }
         let n = name.trimmed
         guard !n.isEmpty else { return }
-        store.add(name: n, epochDay: day, reminders: reminders.wrappedValue, quantity: quantity)
+        store.add(name: n, epochDay: day, reminders: reminders.wrappedValue, quantity: quantity, barcode: barcode)
         let label = productLabel(n, quantity)
         added.append(label)
         name = ""
+        barcode = nil
         quantity = 1
         epochDay = nil
         customReminders = nil
         toast = ToastData(message: "\(Emoji.forName(n)) \(label) nel frigo")
         nameFocused = true
     }
+}
+
+extension ScannerSheet.Mode: Identifiable {
+    var id: Self { self }
 }

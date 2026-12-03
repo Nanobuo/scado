@@ -7,6 +7,9 @@ import FirebaseFirestore
 ///  users/{uid}                       { displayName, householdId }
 ///  households/{hid}                  { name, members[], memberNames{}, inviteCode, ... }
 ///  households/{hid}/products/{pid}   i prodotti
+///  households/{hid}/shopping/{id}    la lista della spesa
+///  households/{hid}/catalog/{key}    prodotti già visti (suggerimenti, codici a barre)
+///  households/{hid}/events/{id}      mangiato / buttato, per le statistiche
 ///  households/{hid}/joins/{uid}      prova che chi è entrato conosceva il codice
 ///  invites/{code}                    { householdId }
 ///
@@ -19,6 +22,15 @@ enum FirebaseService {
     private static func invites() -> CollectionReference { db.collection("invites") }
     private static func products(_ hid: String) -> CollectionReference {
         households().document(hid).collection("products")
+    }
+    private static func shopping(_ hid: String) -> CollectionReference {
+        households().document(hid).collection("shopping")
+    }
+    private static func catalog(_ hid: String) -> CollectionReference {
+        households().document(hid).collection("catalog")
+    }
+    private static func events(_ hid: String) -> CollectionReference {
+        households().document(hid).collection("events")
     }
 
     // MARK: - Account
@@ -162,8 +174,9 @@ enum FirebaseService {
     }
 
     static func addProduct(hid: String, name: String, epochDay: Int, reminders: Set<Int>,
-                           quantity: Int, uid: String, userName: String) {
-        products(hid).document().setData([
+                           quantity: Int, uid: String, userName: String,
+                           barcode: String? = nil, openedEpochDay: Int? = nil) {
+        var data: [String: Any] = [
             "name": name,
             "expiryEpochDay": epochDay,
             "reminderDays": reminders.sorted(),
@@ -171,6 +184,17 @@ enum FirebaseService {
             "addedBy": uid,
             "addedByName": userName,
             "createdAt": FieldValue.serverTimestamp(),
+        ]
+        if let barcode { data["barcode"] = barcode }
+        if let openedEpochDay { data["openedEpochDay"] = openedEpochDay }
+        products(hid).document().setData(data)
+    }
+
+    /// Segna il prodotto come aperto: la nuova scadenza è quella "da aperto".
+    static func markOpened(hid: String, id: String, openedEpochDay: Int, newExpiry: Int) {
+        products(hid).document(id).updateData([
+            "openedEpochDay": openedEpochDay,
+            "expiryEpochDay": newExpiry,
         ])
     }
 
@@ -202,6 +226,8 @@ enum FirebaseService {
         ]
         if let addedBy = p.addedBy { data["addedBy"] = addedBy }
         if let addedByName = p.addedByName { data["addedByName"] = addedByName }
+        if let barcode = p.barcode { data["barcode"] = barcode }
+        if let opened = p.openedEpochDay { data["openedEpochDay"] = opened }
         products(hid).document(p.id).setData(data)
     }
 
@@ -218,8 +244,131 @@ enum FirebaseService {
             reminderDays: reminders,
             addedBy: doc.get("addedBy") as? String,
             addedByName: doc.get("addedByName") as? String,
-            quantity: quantity
+            quantity: quantity,
+            openedEpochDay: (doc.get("openedEpochDay") as? NSNumber)?.intValue,
+            barcode: doc.get("barcode") as? String
         )
+    }
+
+    // MARK: - Lista della spesa
+
+    static func listenShopping(_ hid: String, _ onChange: @escaping ([ShoppingItem]) -> Void) -> ListenerRegistration {
+        shopping(hid).order(by: "createdAt").addSnapshotListener { snap, _ in
+            guard let snap else { return }
+            onChange(snap.documents.compactMap { d in
+                guard let name = d.get("name") as? String else { return nil }
+                let q = min(max((d.get("quantity") as? NSNumber)?.intValue ?? 1, 1), maxQuantity)
+                return ShoppingItem(id: d.documentID, name: name, quantity: q,
+                                    addedByName: d.get("addedByName") as? String)
+            })
+        }
+    }
+
+    /// Ritorna l'id della nuova voce (per poterla annullare).
+    @discardableResult
+    static func addShoppingItem(hid: String, name: String, quantity: Int, userName: String) -> String {
+        let doc = shopping(hid).document()
+        doc.setData([
+            "name": name.trimmed,
+            "quantity": min(max(quantity, 1), maxQuantity),
+            "addedByName": userName,
+            "createdAt": FieldValue.serverTimestamp(),
+        ])
+        return doc.documentID
+    }
+
+    static func setShoppingQuantity(hid: String, id: String, quantity: Int) {
+        shopping(hid).document(id).updateData(["quantity": min(max(quantity, 1), maxQuantity)])
+    }
+
+    static func removeShoppingItem(hid: String, id: String) {
+        shopping(hid).document(id).delete()
+    }
+
+    static func restoreShoppingItem(hid: String, _ item: ShoppingItem) {
+        var data: [String: Any] = [
+            "name": item.name,
+            "quantity": item.quantity,
+            "createdAt": FieldValue.serverTimestamp(),
+        ]
+        if let by = item.addedByName { data["addedByName"] = by }
+        shopping(hid).document(item.id).setData(data)
+    }
+
+    // MARK: - Catalogo
+
+    static func listenCatalog(_ hid: String, _ onChange: @escaping ([CatalogItem]) -> Void) -> ListenerRegistration {
+        catalog(hid).addSnapshotListener { snap, _ in
+            guard let snap else { return }
+            onChange(snap.documents.compactMap(catalogItem(from:)).sorted { $0.count > $1.count })
+        }
+    }
+
+    static func rememberInCatalog(hid: String, name: String, durationDays: Int, barcode: String?) {
+        var data: [String: Any] = [
+            "name": name.trimmed,
+            "lastDurationDays": durationDays,
+            "count": FieldValue.increment(Int64(1)),
+            "updatedAt": FieldValue.serverTimestamp(),
+        ]
+        if let barcode { data["barcode"] = barcode }
+        catalog(hid).document(catalogKey(name)).setData(data, merge: true)
+    }
+
+    static func rememberOpenedDays(hid: String, name: String, days: Int) {
+        catalog(hid).document(catalogKey(name)).setData(["name": name.trimmed, "openedDays": days], merge: true)
+    }
+
+    static func findByBarcode(hid: String, barcode: String) async -> CatalogItem? {
+        let snap = try? await catalog(hid).whereField("barcode", isEqualTo: barcode).limit(to: 1).getDocuments()
+        return snap?.documents.first.flatMap(catalogItem(from:))
+    }
+
+    private static func catalogItem(from d: DocumentSnapshot) -> CatalogItem? {
+        guard let name = d.get("name") as? String else { return nil }
+        return CatalogItem(
+            key: d.documentID,
+            name: name,
+            lastDurationDays: (d.get("lastDurationDays") as? NSNumber)?.intValue,
+            count: (d.get("count") as? NSNumber)?.intValue ?? 0,
+            barcode: d.get("barcode") as? String,
+            openedDays: (d.get("openedDays") as? NSNumber)?.intValue
+        )
+    }
+
+    // MARK: - Mangiato o buttato
+
+    static func listenEvents(_ hid: String, since epochDay: Int, _ onChange: @escaping ([ConsumptionEvent]) -> Void) -> ListenerRegistration {
+        events(hid).whereField("epochDay", isGreaterThanOrEqualTo: epochDay).addSnapshotListener { snap, _ in
+            guard let snap else { return }
+            onChange(snap.documents.compactMap { d in
+                guard let name = d.get("name") as? String,
+                      let outcome = Outcome(rawValue: d.get("outcome") as? String ?? ""),
+                      let day = (d.get("epochDay") as? NSNumber)?.intValue else { return nil }
+                return ConsumptionEvent(id: d.documentID, name: name,
+                                        quantity: (d.get("quantity") as? NSNumber)?.intValue ?? 1,
+                                        outcome: outcome, epochDay: day)
+            })
+        }
+    }
+
+    /// Ritorna l'id dell'evento, per poterlo annullare.
+    static func recordEvent(hid: String, name: String, quantity: Int, outcome: Outcome,
+                            epochDay: Int, userName: String) -> String {
+        let doc = events(hid).document()
+        doc.setData([
+            "name": name,
+            "quantity": quantity,
+            "outcome": outcome.rawValue,
+            "epochDay": epochDay,
+            "byName": userName,
+            "at": FieldValue.serverTimestamp(),
+        ])
+        return doc.documentID
+    }
+
+    static func deleteEvent(hid: String, id: String) {
+        events(hid).document(id).delete()
     }
 
     private static func randomCode() -> String {

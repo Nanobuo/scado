@@ -42,6 +42,7 @@ targets:
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         ITSAppUsesNonExemptEncryption: false
+        NSCameraUsageDescription: Per leggere il codice a barre e la data di scadenza sulle confezioni.
         UIBackgroundModes: [fetch]
         BGTaskSchedulerPermittedIdentifiers: [it.scado.refresh]
         UIApplicationShortcutItems:

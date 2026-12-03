@@ -76,6 +76,24 @@ enum Dates {
         }
     }
 
+    /// Primo giorno del mese, N mesi fa.
+    static func firstDayOfMonth(monthsAgo: Int) -> Int {
+        let start = local.date(from: local.dateComponents([.year, .month], from: Date())) ?? Date()
+        let d = local.date(byAdding: .month, value: -monthsAgo, to: start) ?? start
+        return epochDay(of: d)
+    }
+
+    /// "2 giorni", "1 settimana", "1 mese"...
+    static func relativeDays(_ days: Int) -> String {
+        switch days {
+        case 1: return "1 giorno"
+        case 7: return "1 settimana"
+        case 14: return "2 settimane"
+        case 30: return "1 mese"
+        default: return "\(days) giorni"
+        }
+    }
+
     static func reminderLabel(_ days: Int) -> String {
         switch days {
         case 0: return "Il giorno stesso"

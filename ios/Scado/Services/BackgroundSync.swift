@@ -35,7 +35,8 @@ enum BackgroundSync {
                 if let hid = try await FirebaseService.fetchHouseholdId(uid) {
                     let products = try await FirebaseService.fetchProducts(hid)
                     let s = AppSettings.shared
-                    ReminderScheduler.sync(hid: hid, products: products, hour: s.notifyHour, minute: s.notifyMinute)
+                    ReminderScheduler.sync(hid: hid, products: products, hour: s.notifyHour, minute: s.notifyMinute,
+                                           dailySummary: s.dailySummary)
                 } else {
                     ReminderScheduler.cancelAll()
                 }

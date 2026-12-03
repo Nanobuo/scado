@@ -8,18 +8,41 @@ struct ProductFormFields: View {
     @Binding var reminders: Set<Int>
     @Binding var showDatePicker: Bool
     var nameFocused: FocusState<Bool>.Binding
+    var suggestions: [CatalogItem] = []
+    var onSuggestion: ((CatalogItem) -> Void)? = nil
+    var onScanBarcode: (() -> Void)? = nil
+    var onScanDate: (() -> Void)? = nil
+    var scanning: Bool = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            HStack(spacing: 10) {
-                Text(Emoji.forName(name)).font(.title2)
-                TextField("Prodotto (es. latte, uova, mozzarella…)", text: $name)
-                    .textInputAutocapitalization(.sentences)
-                    .submitLabel(.next)
-                    .focused(nameFocused)
-                    .onSubmit { showDatePicker = true }
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 10) {
+                    Text(Emoji.forName(name)).font(.title2)
+                    TextField("Prodotto (es. latte, uova, mozzarella…)", text: $name)
+                        .textInputAutocapitalization(.sentences)
+                        .submitLabel(.next)
+                        .focused(nameFocused)
+                        .onSubmit { showDatePicker = true }
+                    if scanning {
+                        ProgressView()
+                    } else if let onScanBarcode {
+                        Button(action: onScanBarcode) {
+                            Image(systemName: "barcode.viewfinder").font(.title3)
+                        }
+                        .accessibilityLabel("Scansiona il codice a barre")
+                    }
+                }
+                .fieldStyle()
+
+                if !suggestions.isEmpty {
+                    FlowLayout {
+                        ForEach(suggestions) { item in
+                            Chip(title: "\(Emoji.forName(item.name)) \(item.name)") { onSuggestion?(item) }
+                        }
+                    }
+                }
             }
-            .fieldStyle()
 
             Stepper(value: $quantity, in: 1...maxQuantity) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -30,7 +53,7 @@ struct ProductFormFields: View {
                 }
             }
 
-            ExpiryDateField(epochDay: $epochDay, showPicker: $showDatePicker)
+            ExpiryDateField(epochDay: $epochDay, showPicker: $showDatePicker, onScanDate: onScanDate)
 
             Text("Avvisami").font(.subheadline.weight(.semibold))
             ReminderPicker(selected: $reminders)
@@ -41,6 +64,7 @@ struct ProductFormFields: View {
 struct ExpiryDateField: View {
     @Binding var epochDay: Int?
     @Binding var showPicker: Bool
+    var onScanDate: (() -> Void)? = nil
 
     private var quickDates: [(label: String, day: Int)] {
         [
@@ -74,6 +98,9 @@ struct ExpiryDateField: View {
             .buttonStyle(.plain)
 
             FlowLayout {
+                if let onScanDate {
+                    Chip(title: "Leggi dalla confezione", systemImage: "camera", action: onScanDate)
+                }
                 ForEach(quickDates, id: \.label) { q in
                     Chip(title: q.label, selected: epochDay == q.day) { epochDay = q.day }
                 }

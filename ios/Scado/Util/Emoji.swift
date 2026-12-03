@@ -77,4 +77,19 @@ enum Emoji {
         }
         return "🍽️"
     }
+
+    private static let openedDays: [([String], Int)] = [
+        (["mozzarell", "burrata", "ricotta", "stracchino", "panna", "pesce", "salmone", "carne", "macinat", "pollo"], 2),
+        (["prosciutt", "mortadell", "bresaola", "affettat", "yogurt", "wurstel", "würstel", "insalata"], 3),
+        (["latte", "sugo", "passata", "pelati", "pesto", "hummus"], 4),
+        (["succo", "spremut"], 5),
+        (["formagg", "parmigian", "grana", "pecorino", "burro", "salame", "speck"], 14),
+        (["maionese", "ketchup", "senape", "marmellat", "confettur"], 30),
+    ]
+
+    /// Quanti giorni dura di solito una volta aperto (se non lo sappiamo già).
+    static func openedDaysGuess(_ name: String) -> Int {
+        let n = name.lowercased(with: Locale(identifier: "it_IT"))
+        return openedDays.first { keys, _ in keys.contains { n.contains($0) } }?.1 ?? 3
+    }
 }

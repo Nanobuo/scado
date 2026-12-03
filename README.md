@@ -146,10 +146,9 @@ di iOS, quantità, più promemoria per prodotto, frigo condiviso con codice
 invito, frigo vuoto animato, nomi modificabili, tema chiaro/scuro e l'azione
 rapida «Ho fatto la spesa» tenendo premuta l'icona.
 
-Per ora mancano su iPhone le novità arrivate dopo: codice a barre, data dalla
-foto, «L'ho aperto», lista della spesa, suggerimenti, riepilogo quotidiano e
-mangiato o buttato. I prodotti aggiunti o modificati da Android con queste
-funzioni si vedono comunque anche sull'iPhone.
+Ci sono anche codice a barre (Open Food Facts) e data letta dalla confezione
+con lo scanner integrato di iOS, «L'ho aperto», lista della spesa condivisa,
+suggerimenti, riepilogo quotidiano e mangiato o buttato con le statistiche.
 
 Differenze dovute a iOS:
 - **niente aggiornamento automatico dall'app**: iOS non permette di installare

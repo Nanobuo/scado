@@ -12,9 +12,84 @@ struct Product: Identifiable, Equatable {
     var addedByName: String?
     /// Quante confezioni uguali, con la stessa scadenza.
     var quantity: Int = 1
+    /// Giorno in cui è stato aperto, se aperto.
+    var openedEpochDay: Int? = nil
+    var barcode: String? = nil
 
     /// "Mozzarella" oppure "2× Mozzarella".
     var label: String { productLabel(name, quantity) }
+    var isOpened: Bool { openedEpochDay != nil }
+}
+
+/// Una voce della lista della spesa condivisa.
+struct ShoppingItem: Identifiable, Equatable {
+    var id: String
+    var name: String
+    var quantity: Int
+    var addedByName: String?
+    var label: String { productLabel(name, quantity) }
+}
+
+/// Ciò che il frigo ricorda di un prodotto già inserito (suggerimenti, codici a barre).
+struct CatalogItem: Identifiable, Equatable {
+    var key: String
+    var name: String
+    /// Quanti giorni durava l'ultima volta (scadenza - giorno di inserimento).
+    var lastDurationDays: Int?
+    var count: Int
+    var barcode: String?
+    /// Quanti giorni dura una volta aperto, se l'abbiamo già aperto.
+    var openedDays: Int?
+    var id: String { key }
+}
+
+enum Outcome: String {
+    case eaten, wasted
+}
+
+/// "Mangiato" o "buttato": serve per le statistiche.
+struct ConsumptionEvent: Identifiable, Equatable {
+    var id: String
+    var name: String
+    var quantity: Int
+    var outcome: Outcome
+    var epochDay: Int
+}
+
+/// Chiave del catalogo: il nome normalizzato, così "Latte " e "latte" coincidono.
+/// Stessa regola dell'app Android.
+func catalogKey(_ name: String) -> String {
+    let lower = name.trimmed.lowercased()
+    var out = ""
+    var lastWasSeparator = false
+    for ch in lower {
+        if ch.isLetter || ch.isNumber {
+            out.append(ch)
+            lastWasSeparator = false
+        } else if !lastWasSeparator {
+            out.append("_")
+            lastWasSeparator = true
+        }
+    }
+    let trimmedOut = out.trimmingCharacters(in: CharacterSet(charactersIn: "_"))
+    let result = String(trimmedOut.prefix(80))
+    return result.isEmpty ? "_" : result
+}
+
+extension Array where Element == CatalogItem {
+    /// I prodotti del catalogo che corrispondono a ciò che si sta scrivendo.
+    func matching(_ query: String, limit: Int = 4) -> [CatalogItem] {
+        let q = query.trimmed.lowercased()
+        guard !q.isEmpty else { return [] }
+        return self
+            .filter { $0.name.lowercased() != q && $0.name.lowercased().contains(q) }
+            .sorted {
+                let a = $0.name.lowercased().hasPrefix(q), b = $1.name.lowercased().hasPrefix(q)
+                return a != b ? a : $0.count > $1.count
+            }
+            .prefix(limit)
+            .map { $0 }
+    }
 }
 
 func productLabel(_ name: String, _ quantity: Int) -> String {
@@ -69,6 +144,14 @@ final class AppSettings {
     var themeMode: ThemeMode {
         didSet { Self.store.set(themeMode.rawValue, forKey: "themeMode") }
     }
+    /// Una notifica al giorno con il riepilogo di cosa scade.
+    var dailySummary: Bool {
+        didSet { Self.store.set(dailySummary, forKey: "dailySummary") }
+    }
+    /// Quando finisce l'ultima confezione, il prodotto va nella lista della spesa.
+    var autoAddToList: Bool {
+        didSet { Self.store.set(autoAddToList, forKey: "autoAddToList") }
+    }
 
     private init() {
         let s = Self.store
@@ -76,5 +159,7 @@ final class AppSettings {
         notifyHour = s.object(forKey: "notifyHour") as? Int ?? 9
         notifyMinute = s.object(forKey: "notifyMinute") as? Int ?? 0
         themeMode = ThemeMode(rawValue: s.string(forKey: "themeMode") ?? "") ?? .system
+        dailySummary = s.object(forKey: "dailySummary") as? Bool ?? false
+        autoAddToList = s.object(forKey: "autoAddToList") as? Bool ?? true
     }
 }
